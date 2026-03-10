@@ -1,0 +1,79 @@
+package view
+
+import (
+	"fmt"
+	db "myapp/DB"
+)
+
+templ savedTabs(activeTab string) {
+	<div role="tablist" class="tabs tabs-bordered mb-4">
+		<a role="tab" class={templ.KV("tab", true), templ.KV("tab-active", activeTab == "foods")} href="/saved/">Foods</a>
+		<a role="tab" class={templ.KV("tab", true), templ.KV("tab-active", activeTab == "meals")} href="/saved/meals">Meals</a>
+	</div>
+}
+
+templ SavedFoodsContent(foods []db.Food, savedMeals []db.MealSummary) {
+	@savedTabs("foods")
+	@FoodsTabContent(foods, savedMeals)
+}
+
+templ SavedMealsContent(savedMeals []db.MealSummary) {
+	@savedTabs("meals")
+	@TemplateOverview(savedMeals)
+}
+
+templ FoodsTabContent(foods []db.Food, savedMeals []db.MealSummary) {
+	<h3 class="text-lg font-semibold mb-3">Foods <small class="text-sm font-normal opacity-60">per 100g</small></h3>
+	@FoodFeedback("")
+	<input type="search" placeholder="Search..."
+		name="search"
+		class="input input-bordered w-full mb-3"
+		hx-get="/saved/foods"
+		hx-select="#foods-list"
+		hx-trigger="keyup changed delay:500ms, search"
+		hx-target="#foods-list"
+		hx-swap="outerHTML"
+		hx-indicator="#foods-loading"/>
+	<div id="foods-loading" class="htmx-indicator text-sm opacity-60 mb-3">Searching...</div>
+	@FoodsListPartial(foods, savedMeals)
+	<div class="pb-28"></div>
+}
+
+templ FoodsListPartial(foods []db.Food, savedMeals []db.MealSummary) {
+	<div id="foods-list">
+	for _, food := range foods {
+		@FoodLibraryCard(food, savedMeals)
+	}
+	if len(foods) == 0 {
+		<p class="text-center text-base-content/50 text-sm py-6">No foods yet. Create one when adding a meal.</p>
+	}
+	</div>
+}
+
+templ FoodLibraryCard(food db.Food, savedMeals []db.MealSummary) {
+	<div class="card bg-base-200 shadow-sm mb-3">
+		<div class="card-body p-4 gap-2">
+			@buttonNav(food.Name, liDelete(fmt.Sprint("/food/", food.ID), "Delete this food?"))
+			@macroViewCompact(food.Macros)
+			@macroBar(food.Macros)
+			<form hx-post={fmt.Sprint("/saved/food/", food.ID, "/add-today")} class="flex gap-2 pt-1 items-end">
+				<fieldset class="fieldset">
+					<legend class="fieldset-legend">Grams</legend>
+					<input type="number" inputmode="decimal" name="grams" value={fmt.Sprintf("%.0f", food.Grams)} step="0.1" class="input input-sm w-20" required/>
+				</fieldset>
+				<button type="submit" class="btn btn-primary btn-sm flex-1 self-end">Add to Today</button>
+			</form>
+			if len(savedMeals) > 0 {
+				<form hx-post={fmt.Sprint("/saved/food/", food.ID, "/add-meal")} class="flex gap-2 pt-1 items-end">
+					<select name="mealID" class="select select-sm flex-1">
+					for _, m := range savedMeals {
+						<option value={fmt.Sprint(m.ID)}>{m.Name}</option>
+					}
+					</select>
+					<input type="number" inputmode="decimal" name="grams" value={fmt.Sprintf("%.0f", food.Grams)} step="0.1" class="input input-sm w-16" required/>
+					<button type="submit" class="btn btn-outline btn-sm self-end">+ Meal</button>
+				</form>
+			}
+		</div>
+	</div>
+}
