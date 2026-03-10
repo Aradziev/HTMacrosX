@@ -34,6 +34,7 @@ CREATE TABLE IF NOT EXISTS foods (
     fat_per_gram REAL NOT NULL,
     carb_per_gram REAL NOT NULL,
     fiber_per_gram REAL NOT NULL,
+    calorie_per_gram REAL NOT NULL DEFAULT 0,
     grams REAL NOT NULL CHECK (grams > 0),
     creator_user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     barcode TEXT NOT NULL DEFAULT '',
@@ -83,6 +84,8 @@ func Open(path string) {
 	// Migrate: rename old "joins" table to "meal_items" if it exists
 	sqlDB.Exec(`ALTER TABLE joins RENAME TO meal_items`)
 	sqlDB.Exec(`DROP INDEX IF EXISTS idx_joins_meal_id`)
+	// Migrate: add calorie_per_gram to existing foods tables
+	sqlDB.Exec(`ALTER TABLE foods ADD COLUMN calorie_per_gram REAL NOT NULL DEFAULT 0`)
 	if err := migrateLegacySchema(); err != nil {
 		panic(err)
 	}
@@ -209,17 +212,23 @@ func makeMPG(ppg, fpg, cpg, fibpg float64) MacroPerGram {
 	}
 }
 
+func makeMPGWithCal(cal, ppg, fpg, cpg, fibpg float64) MacroPerGram {
+	m := makeMPG(ppg, fpg, cpg, fibpg)
+	m.CaloriePerGram = float32(cal)
+	return m
+}
+
 func scanMealSummaryRows(rows *sql.Rows) []MealSummary {
 	var results []MealSummary
 	for rows.Next() {
-		var grams, ppg, fpg, cpg, fibpg float64
+		var grams, ppg, fpg, cpg, fibpg, cal float64
 		var name string
 		var id int
-		if err := rows.Scan(&grams, &name, &id, &ppg, &fpg, &cpg, &fibpg); err != nil {
+		if err := rows.Scan(&grams, &name, &id, &ppg, &fpg, &cpg, &fibpg, &cal); err != nil {
 			continue
 		}
 		results = append(results, MealSummary{
-			Macros: macrosByGrams(makeMPG(ppg, fpg, cpg, fibpg), float32(grams)),
+			Macros: macrosByGrams(makeMPGWithCal(cal, ppg, fpg, cpg, fibpg), float32(grams)),
 			Name:   name,
 			ID:     id,
 		})
@@ -245,6 +254,7 @@ type Macro struct {
 }
 
 type MacroPerGram struct {
+	CaloriePerGram float32
 	ProteinPerGram float32
 	FatPerGram     float32
 	CarbPerGram    float32
@@ -314,7 +324,8 @@ type MealItemRecord struct {
 const mealSummaryQuery = `
 	SELECT COALESCE(j.grams, 0), m.name, m.id,
 	       COALESCE(f.protein_per_gram, 0), COALESCE(f.fat_per_gram, 0),
-	       COALESCE(f.carb_per_gram, 0), COALESCE(f.fiber_per_gram, 0)
+	       COALESCE(f.carb_per_gram, 0), COALESCE(f.fiber_per_gram, 0),
+	       COALESCE(f.calorie_per_gram, 0)
 	FROM meals m
 	LEFT JOIN meal_items j ON j.meal_id = m.id
 	LEFT JOIN foods f ON f.id = j.food_id`
@@ -336,14 +347,17 @@ func GetMealItemsByDate(userID int, dateTime time.Time) []MealSummary {
 
 func macrosByGrams(macro MacroPerGram, grams float32) Macro {
 	gramsOfProtein := macro.ProteinPerGram * grams
-	protein := gramsOfProtein * ProteinKcalPerGram
 	gramsOfFat := macro.FatPerGram * grams
-	fat := gramsOfFat * FatKcalPerGram
 	gramsOfCarb := macro.CarbPerGram * grams
-	carb := gramsOfCarb * CarbKcalPerGram
 	gramsOfFiber := macro.FiberPerGram * grams
+	var calories float32
+	if macro.CaloriePerGram != 0 {
+		calories = macro.CaloriePerGram * grams
+	} else {
+		calories = gramsOfProtein*ProteinKcalPerGram + gramsOfFat*FatKcalPerGram + gramsOfCarb*CarbKcalPerGram
+	}
 	return Macro{
-		Calories: protein + fat + carb,
+		Calories: calories,
 		Protein:  gramsOfProtein,
 		Fat:      gramsOfFat,
 		Carb:     gramsOfCarb,

@@ -58,7 +58,7 @@ func GetMealByID(mealID int, userID int, isPreset bool) (Meal, error) {
 	model.ID = mealID
 
 	rows, err := sqlDB.Query(`
-		SELECT m.name, j.id, j.grams, f.name, f.protein_per_gram, f.fat_per_gram, f.carb_per_gram, f.fiber_per_gram
+		SELECT m.name, j.id, j.grams, f.name, f.protein_per_gram, f.fat_per_gram, f.carb_per_gram, f.fiber_per_gram, COALESCE(f.calorie_per_gram, 0)
 		FROM meals m
 		LEFT JOIN meal_items j ON j.meal_id = m.id
 		LEFT JOIN foods f ON f.id = j.food_id
@@ -74,20 +74,24 @@ func GetMealByID(mealID int, userID int, isPreset bool) (Meal, error) {
 		found = true
 		var mealName string
 		var jid *int
-		var grams, ppg, fpg, cpg, fibpg *float64
+		var grams, ppg, fpg, cpg, fibpg, cal *float64
 		var fname *string
-		if err := rows.Scan(&mealName, &jid, &grams, &fname, &ppg, &fpg, &cpg, &fibpg); err != nil {
+		if err := rows.Scan(&mealName, &jid, &grams, &fname, &ppg, &fpg, &cpg, &fibpg, &cal); err != nil {
 			continue
 		}
 		model.Name = mealName
 		if jid == nil {
 			continue // meal has no foods yet
 		}
+		calVal := 0.0
+		if cal != nil {
+			calVal = *cal
+		}
 		model.Items = append(model.Items, MealItem{
 			Name:   *fname,
 			ItemID: *jid,
 			Grams:  float32(*grams),
-			Macros: macrosByGrams(makeMPG(*ppg, *fpg, *cpg, *fibpg), float32(*grams)),
+			Macros: macrosByGrams(makeMPGWithCal(calVal, *ppg, *fpg, *cpg, *fibpg), float32(*grams)),
 		})
 	}
 	if !found {

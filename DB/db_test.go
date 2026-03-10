@@ -108,3 +108,14 @@ func TestMakeMPG(t *testing.T) {
 		t.Errorf("FiberPerGram = %v, want %v", mpg.FiberPerGram, float32(0.4))
 	}
 }
+
+func TestMakeMPGWithCal(t *testing.T) {
+	mpg := makeMPGWithCal(5.0, 0.1, 0.2, 0.3, 0.4)
+	if mpg.CaloriePerGram != float32(5.0) {
+		t.Errorf("CaloriePerGram = %v, want %v", mpg.CaloriePerGram, float32(5.0))
+	}
+	m := macrosByGrams(mpg, 100)
+	if m.Calories != 500 {
+		t.Errorf("Calories with stored value = %v, want 500", m.Calories)
+	}
+}

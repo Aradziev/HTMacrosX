@@ -20,14 +20,14 @@ func GetFoodName(foodID int, userID int) (string, error) {
 	return name, nil
 }
 
-func CreateFood(name string, fat float64, carb float64, fiber float64, protein float64, grams float64, userID int) (int, error) {
-	return CreateFoodWithBarcode(name, fat, carb, fiber, protein, grams, userID, "")
+func CreateFood(name string, fat float64, carb float64, fiber float64, protein float64, grams float64, calories float64, userID int) (int, error) {
+	return CreateFoodWithBarcode(name, fat, carb, fiber, protein, grams, calories, userID, "")
 }
 
-func CreateFoodWithBarcode(name string, fat float64, carb float64, fiber float64, protein float64, grams float64, userID int, barcode string) (int, error) {
+func CreateFoodWithBarcode(name string, fat float64, carb float64, fiber float64, protein float64, grams float64, calories float64, userID int, barcode string) (int, error) {
 	res, err := sqlDB.Exec(
-		`INSERT INTO foods (name, protein_per_gram, fat_per_gram, carb_per_gram, fiber_per_gram, grams, creator_user_id, barcode) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-		name, protein/grams, fat/grams, carb/grams, fiber/grams, grams, userID, barcode,
+		`INSERT INTO foods (name, protein_per_gram, fat_per_gram, carb_per_gram, fiber_per_gram, calorie_per_gram, grams, creator_user_id, barcode) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		name, protein/grams, fat/grams, carb/grams, fiber/grams, calories/grams, grams, userID, barcode,
 	)
 	if err != nil {
 		if barcode != "" && strings.Contains(err.Error(), "UNIQUE constraint failed") {
@@ -41,7 +41,7 @@ func CreateFoodWithBarcode(name string, fat float64, carb float64, fiber float64
 	return int(id), nil
 }
 
-func CreateFoodAndMealItem(name string, fat float64, carb float64, fiber float64, protein float64, servingGrams float64, userID int, barcode string, mealID int, isPreset bool, itemGrams float64) (int, error) {
+func CreateFoodAndMealItem(name string, fat float64, carb float64, fiber float64, protein float64, servingGrams float64, calories float64, userID int, barcode string, mealID int, isPreset bool, itemGrams float64) (int, error) {
 	tx, err := sqlDB.Begin()
 	if err != nil {
 		return 0, err
@@ -53,8 +53,8 @@ func CreateFoodAndMealItem(name string, fat float64, carb float64, fiber float64
 	}
 
 	res, err := tx.Exec(
-		`INSERT INTO foods (name, protein_per_gram, fat_per_gram, carb_per_gram, fiber_per_gram, grams, creator_user_id, barcode, is_shared) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0)`,
-		name, protein/servingGrams, fat/servingGrams, carb/servingGrams, fiber/servingGrams, servingGrams, userID, barcode,
+		`INSERT INTO foods (name, protein_per_gram, fat_per_gram, carb_per_gram, fiber_per_gram, calorie_per_gram, grams, creator_user_id, barcode, is_shared) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0)`,
+		name, protein/servingGrams, fat/servingGrams, carb/servingGrams, fiber/servingGrams, calories/servingGrams, servingGrams, userID, barcode,
 	)
 	if err != nil {
 		return 0, fmt.Errorf("CreateFoodAndMealItem: %w", err)
@@ -126,7 +126,7 @@ func DeleteFood(foodID int, userID int) error {
 func FoodSearch(name string, userID int) []Food {
 	likePattern := "%" + strings.ToLower(name) + "%"
 	rows, err := sqlDB.Query(
-		`SELECT id, name, protein_per_gram, fat_per_gram, carb_per_gram, fiber_per_gram, grams
+		`SELECT id, name, protein_per_gram, fat_per_gram, carb_per_gram, fiber_per_gram, calorie_per_gram, grams
 		FROM foods
 		WHERE (creator_user_id = ? OR is_shared = 1)
 		  AND (? = '' OR LOWER(name) LIKE ?)
@@ -143,15 +143,15 @@ func FoodSearch(name string, userID int) []Food {
 	for rows.Next() {
 		var id int
 		var fname string
-		var ppg, fpg, cpg, fibpg, grams float64
-		if err := rows.Scan(&id, &fname, &ppg, &fpg, &cpg, &fibpg, &grams); err != nil {
+		var ppg, fpg, cpg, fibpg, cal, grams float64
+		if err := rows.Scan(&id, &fname, &ppg, &fpg, &cpg, &fibpg, &cal, &grams); err != nil {
 			continue
 		}
 		result = append(result, Food{
 			ID:     id,
 			Name:   fname,
 			Grams:  float32(grams),
-			Macros: macrosByGrams(makeMPG(ppg, fpg, cpg, fibpg), 100),
+			Macros: macrosByGrams(makeMPGWithCal(cal, ppg, fpg, cpg, fibpg), 100),
 		})
 	}
 	return result

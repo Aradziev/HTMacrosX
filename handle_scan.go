@@ -134,7 +134,7 @@ func resolveBarcodedFood(barcode string, userID int) (int, error) {
 	if err != nil {
 		return 0, err
 	}
-	return db.CreateFoodWithBarcode(p.Name, p.Fat, p.Carb, p.Fiber, p.Protein, 100, userID, barcode)
+	return db.CreateFoodWithBarcode(p.Name, p.Fat, p.Carb, p.Fiber, p.Protein, 100, 0, userID, barcode)
 }
 
 func scanBarcode(c echo.Context) error {

@@ -69,7 +69,27 @@ func createFood(c echo.Context) error {
 		c.Response().Header().Set("HX-Reswap", "none")
 		return view.FoodFeedbackOOB(err.Error()).Render(context.Background(), c.Response().Writer)
 	}
-	grams, err := parsePositiveFloat(c.FormValue("grams"), "Serving size")
+	// per_g is the reference portion the macros were entered for.
+	// Falls back to "grams" for the existing AddFoodForm which uses a single field.
+	perGRaw := c.FormValue("per_g")
+	if perGRaw == "" {
+		perGRaw = c.FormValue("grams")
+	}
+	perG, err := parsePositiveFloat(perGRaw, "Per (g)")
+	if err != nil {
+		c.Response().Header().Set("HX-Reswap", "none")
+		return view.FoodFeedbackOOB(err.Error()).Render(context.Background(), c.Response().Writer)
+	}
+	// serving_size_g is how much gets added to the meal. Defaults to per_g.
+	servingGrams := perG
+	if raw := c.FormValue("serving_size_g"); raw != "" {
+		servingGrams, err = parsePositiveFloat(raw, "Serving size")
+		if err != nil {
+			c.Response().Header().Set("HX-Reswap", "none")
+			return view.FoodFeedbackOOB(err.Error()).Render(context.Background(), c.Response().Writer)
+		}
+	}
+	calories, err := parseMacro(c.FormValue("calories"), "Calories")
 	if err != nil {
 		c.Response().Header().Set("HX-Reswap", "none")
 		return view.FoodFeedbackOOB(err.Error()).Render(context.Background(), c.Response().Writer)
@@ -86,7 +106,7 @@ func createFood(c echo.Context) error {
 		if unix := parseDateUnixValue(c.FormValue("dateUnix")); unix != 0 {
 			mealDate = time.Unix(unix, 0)
 		}
-		mealID, err := createAndAddFoodByTarget(userID, targetType, targetID, name, fat, carb, fiber, protein, grams, mealDate)
+		mealID, err := createAndAddFoodByTarget(userID, targetType, targetID, name, fat, carb, fiber, protein, perG, calories, servingGrams, mealDate)
 		if err != nil {
 			return handleDBErr(c, err)
 		}
@@ -96,7 +116,7 @@ func createFood(c echo.Context) error {
 		return renderMealEditForType(c, mealID, targetType == "template")
 	}
 
-	if _, err := db.CreateFood(name, fat, carb, fiber, protein, grams, userID); err != nil {
+	if _, err := db.CreateFood(name, fat, carb, fiber, protein, perG, calories, userID); err != nil {
 		return c.NoContent(http.StatusInternalServerError)
 	}
 
