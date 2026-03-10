@@ -36,7 +36,8 @@ func foodSearch(c echo.Context) error {
 		backURL = editPath(c, id)
 	}
 	nav := view.NavBack(userID, backURL, "Ingredients")
-	searchResult := view.FoodSearch(foods, searchPath, joinPrefix, querySuffix, targetType, targetID, dateUnix)
+	scanURL := scanURLForFoodSearch(c)
+	searchResult := view.FoodSearch(foods, searchPath, joinPrefix, querySuffix, targetType, targetID, dateUnix, scanURL)
 	component := view.Full(nav, searchResult)
 	return component.Render(context.Background(), c.Response().Writer)
 }
@@ -44,22 +45,26 @@ func foodSearch(c echo.Context) error {
 func createFood(c echo.Context) error {
 	userID := c.Get(ctxUserID).(int)
 	name := strings.TrimSpace(c.FormValue("name"))
-	fat, err := parseNonNegativeFloat(c.FormValue("fat"), "Fat")
+	parseMacro := parseNonNegativeFloat
+	if c.FormValue("allowNegatives") == "1" {
+		parseMacro = parseAnyFloat
+	}
+	fat, err := parseMacro(c.FormValue("fat"), "Fat")
 	if err != nil {
 		c.Response().Header().Set("HX-Reswap", "none")
 		return view.FoodFeedbackOOB(err.Error()).Render(context.Background(), c.Response().Writer)
 	}
-	carb, err := parseNonNegativeFloat(c.FormValue("carb"), "Carbs")
+	carb, err := parseMacro(c.FormValue("carb"), "Carbs")
 	if err != nil {
 		c.Response().Header().Set("HX-Reswap", "none")
 		return view.FoodFeedbackOOB(err.Error()).Render(context.Background(), c.Response().Writer)
 	}
-	fiber, err := parseNonNegativeFloat(c.FormValue("fiber"), "Fiber")
+	fiber, err := parseMacro(c.FormValue("fiber"), "Fiber")
 	if err != nil {
 		c.Response().Header().Set("HX-Reswap", "none")
 		return view.FoodFeedbackOOB(err.Error()).Render(context.Background(), c.Response().Writer)
 	}
-	protein, err := parseNonNegativeFloat(c.FormValue("protein"), "Protein")
+	protein, err := parseMacro(c.FormValue("protein"), "Protein")
 	if err != nil {
 		c.Response().Header().Set("HX-Reswap", "none")
 		return view.FoodFeedbackOOB(err.Error()).Render(context.Background(), c.Response().Writer)
@@ -159,4 +164,36 @@ func parseNonNegativeFloat(raw string, label string) (float64, error) {
 func parseDateUnixValue(raw string) int64 {
 	parsed, _ := strconv.ParseInt(strings.TrimSpace(raw), 10, 64)
 	return parsed
+}
+
+func parseAnyFloat(raw string, label string) (float64, error) {
+	value, err := strconv.ParseFloat(strings.TrimSpace(raw), 64)
+	if err != nil {
+		return 0, fmt.Errorf("%s must be a number", label)
+	}
+	return value, nil
+}
+
+func scanURLForFoodSearch(c echo.Context) string {
+	mealIDStr := c.Param("id")
+	dateUnix := queryDateUnix(c)
+	isTemplate := strings.HasPrefix(c.Request().URL.Path, "/template/")
+
+	if mealIDStr == newMealParam {
+		if dateUnix != 0 {
+			return fmt.Sprintf("/scan?date=%d", dateUnix)
+		}
+		return "/scan"
+	}
+	mealID, err := strconv.Atoi(mealIDStr)
+	if err != nil {
+		return "/scan"
+	}
+	if isTemplate {
+		return fmt.Sprintf("/scan?meal=%d&type=template", mealID)
+	}
+	if dateUnix != 0 {
+		return fmt.Sprintf("/scan?meal=%d&date=%d", mealID, dateUnix)
+	}
+	return fmt.Sprintf("/scan?meal=%d", mealID)
 }

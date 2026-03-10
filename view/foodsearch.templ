@@ -5,8 +5,8 @@ import (
 	db "myapp/DB"
 )
 
-templ FoodSearch(foods []db.Food, searchPath string, joinPrefix string, querySuffix string, targetType string, targetID string, dateUnix int64) {
-  <h3 class="text-lg font-semibold mb-3">Ingredients <small class="text-sm font-normal opacity-60">per 100g</small></h3>
+templ FoodSearch(foods []db.Food, searchPath string, joinPrefix string, querySuffix string, targetType string, targetID string, dateUnix int64, scanURL string) {
+  <h3 class="text-lg font-semibold mb-3">Ingredients</h3>
   @FoodFeedback("")
   <input type="search" placeholder="Search..."
     name="search"
@@ -18,7 +18,17 @@ templ FoodSearch(foods []db.Food, searchPath string, joinPrefix string, querySuf
     hx-swap="outerHTML"
     hx-indicator="#food-search-loading"/>
   <div id="food-search-loading" class="htmx-indicator text-sm opacity-60 mb-3">Searching...</div>
-  @AddFoodForm(joinPrefix, querySuffix, targetType, targetID, dateUnix)
+  <div class="flex gap-2 mb-3">
+    <a href={templ.SafeURL(scanURL)} hx-boost="false" class="btn btn-outline flex-1">Scan</a>
+    <div class="flex-1">
+      <details class="collapse collapse-plus bg-base-200">
+        <summary class="collapse-title min-h-0 py-3 px-4 text-sm font-medium">Manual Entry</summary>
+        <div class="collapse-content">
+          @ManualEntryForm(joinPrefix, querySuffix, targetType, targetID, dateUnix)
+        </div>
+      </details>
+    </div>
+  </div>
   <div id="search-results">
   for _, food := range foods {
     @foodSelect(food, fmt.Sprintf("%s%d%s", joinPrefix, food.ID, querySuffix))
@@ -54,6 +64,46 @@ templ FoodFeedbackOOB(msg string) {
       <div class="alert alert-warning text-sm mb-3">{msg}</div>
     }
   </div>
+}
+
+templ ManualEntryForm(joinPrefix string, querySuffix string, targetType string, targetID string, dateUnix int64) {
+  <form hx-post="/food" hx-target="#search-results" hx-swap="outerHTML" class="flex flex-col gap-2 pt-2">
+    <input type="hidden" name="joinPrefix" value={joinPrefix}/>
+    <input type="hidden" name="querySuffix" value={querySuffix}/>
+    <input type="hidden" name="targetType" value={targetType}/>
+    <input type="hidden" name="targetID" value={targetID}/>
+    <input type="hidden" name="dateUnix" value={fmt.Sprintf("%d", dateUnix)}/>
+    <input type="hidden" name="autoAdd" value="1"/>
+    <input type="hidden" name="allowNegatives" value="1"/>
+    <p class="text-xs text-base-content/60">Negative values are allowed — useful for correcting over-tracked entries.</p>
+    <fieldset class="fieldset">
+      <legend class="fieldset-legend">Name</legend>
+      <input type="text" name="name" class="input w-full" required/>
+    </fieldset>
+    <div class="grid grid-cols-2 gap-3">
+      <fieldset class="fieldset">
+        <legend class="fieldset-legend">Fat (g)</legend>
+        <input type="number" inputmode="decimal" name="fat" step="0.1" value="0" class="input w-full" required/>
+      </fieldset>
+      <fieldset class="fieldset">
+        <legend class="fieldset-legend">Carbs (g)</legend>
+        <input type="number" inputmode="decimal" name="carb" step="0.1" value="0" class="input w-full" required/>
+      </fieldset>
+      <fieldset class="fieldset">
+        <legend class="fieldset-legend">Fiber (g)</legend>
+        <input type="number" inputmode="decimal" name="fiber" step="0.1" value="0" class="input w-full" required/>
+      </fieldset>
+      <fieldset class="fieldset">
+        <legend class="fieldset-legend">Protein (g)</legend>
+        <input type="number" inputmode="decimal" name="protein" step="0.1" value="0" class="input w-full" required/>
+      </fieldset>
+      <fieldset class="fieldset col-span-2">
+        <legend class="fieldset-legend">Serving size (g)</legend>
+        <input type="number" inputmode="decimal" name="grams" step="0.1" value="100" class="input w-full"/>
+      </fieldset>
+    </div>
+    <button type="submit" class="btn btn-primary w-full mt-2">Create & Add</button>
+  </form>
 }
 
 templ AddFoodForm(joinPrefix string, querySuffix string, targetType string, targetID string, dateUnix int64) {
